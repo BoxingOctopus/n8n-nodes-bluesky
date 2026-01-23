@@ -1,4 +1,8 @@
 import { BlueskyApi } from '../BlueskyApi.credentials';
+import { BskyAgent } from '@atproto/api';
+
+// Mock the @atproto/api module
+jest.mock('@atproto/api');
 
 describe('BlueskyApi Credentials', () => {
 	let credentials: BlueskyApi;
@@ -41,5 +45,95 @@ describe('BlueskyApi Credentials', () => {
 		expect(appPasswordProp).toBeDefined();
 		expect(appPasswordProp?.required).toBe(true);
 		expect(appPasswordProp?.typeOptions?.password).toBe(true);
+	});
+
+	describe('test method', () => {
+		it('should successfully test valid credentials', async () => {
+			const mockAgent = {
+				login: jest.fn().mockResolvedValue(undefined),
+				getProfile: jest.fn().mockResolvedValue({
+					data: {
+						displayName: 'Test User',
+						handle: 'test.bsky.social',
+					},
+				}),
+			};
+
+			(BskyAgent as jest.MockedClass<typeof BskyAgent>).mockImplementation(() => mockAgent as any);
+
+			const result = await credentials.test({
+				serviceUrl: 'https://bsky.social',
+				handle: 'test.bsky.social',
+				appPassword: 'test-password',
+			});
+
+			expect(result.status).toBe('OK');
+			expect(result.message).toContain('Successfully connected');
+			expect(BskyAgent).toHaveBeenCalledWith({ service: 'https://bsky.social' });
+			expect(mockAgent.login).toHaveBeenCalledWith({
+				identifier: 'test.bsky.social',
+				password: 'test-password',
+			});
+			expect(mockAgent.getProfile).toHaveBeenCalledWith({ actor: 'test.bsky.social' });
+		});
+
+		it('should use default service URL when not provided', async () => {
+			const mockAgent = {
+				login: jest.fn().mockResolvedValue(undefined),
+				getProfile: jest.fn().mockResolvedValue({
+					data: {
+						displayName: 'Test User',
+						handle: 'test.bsky.social',
+					},
+				}),
+			};
+
+			(BskyAgent as jest.MockedClass<typeof BskyAgent>).mockImplementation(() => mockAgent as any);
+
+			const result = await credentials.test({
+				handle: 'test.bsky.social',
+				appPassword: 'test-password',
+			});
+
+			expect(result.status).toBe('OK');
+			expect(BskyAgent).toHaveBeenCalledWith({ service: 'https://bsky.social' });
+		});
+
+		it('should handle authentication errors', async () => {
+			const mockAgent = {
+				login: jest.fn().mockRejectedValue(new Error('Invalid credentials')),
+				getProfile: jest.fn(),
+			};
+
+			(BskyAgent as jest.MockedClass<typeof BskyAgent>).mockImplementation(() => mockAgent as any);
+
+			const result = await credentials.test({
+				serviceUrl: 'https://bsky.social',
+				handle: 'test.bsky.social',
+				appPassword: 'wrong-password',
+			});
+
+			expect(result.status).toBe('Error');
+			expect(result.message).toBe('Invalid credentials');
+			expect(mockAgent.getProfile).not.toHaveBeenCalled();
+		});
+
+		it('should handle profile fetch errors', async () => {
+			const mockAgent = {
+				login: jest.fn().mockResolvedValue(undefined),
+				getProfile: jest.fn().mockRejectedValue(new Error('Profile not found')),
+			};
+
+			(BskyAgent as jest.MockedClass<typeof BskyAgent>).mockImplementation(() => mockAgent as any);
+
+			const result = await credentials.test({
+				serviceUrl: 'https://bsky.social',
+				handle: 'test.bsky.social',
+				appPassword: 'test-password',
+			});
+
+			expect(result.status).toBe('Error');
+			expect(result.message).toBe('Profile not found');
+		});
 	});
 });
