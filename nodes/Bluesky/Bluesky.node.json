@@ -1,0 +1,20 @@
+{
+	"node": "n8n-nodes-base.bluesky",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://atproto.com",
+				"name": "Bluesky API Documentation"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://atproto.com",
+				"name": "ATProto Documentation"
+			}
+		]
+	}
+}

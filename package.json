@@ -1,0 +1,59 @@
+{
+  "name": "n8n-nodes-bluesky",
+  "version": "1.0.0",
+  "description": "n8n community node for posting to Bluesky (ATProto)",
+  "keywords": [
+    "n8n-community-node-package",
+    "bluesky",
+    "atproto",
+    "social-media"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/ryandraga/n8n-nodes-bluesky",
+  "author": {
+    "name": "ryandraga"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ryandraga/n8n-nodes-bluesky.git"
+  },
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc && gulp build:icons",
+    "dev": "tsc --watch",
+    "format": "prettier nodes credentials --write",
+    "lint": "eslint nodes credentials package.json",
+    "lintfix": "eslint nodes credentials package.json --fix",
+    "prepublishOnly": "npm run build && npm run lint -s",
+    "test": "jest"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "nodes": [
+      "dist/nodes/Bluesky/Bluesky.node.js"
+    ],
+    "credentials": [
+      "dist/credentials/BlueskyApi.credentials.js"
+    ]
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.0",
+    "@types/node": "^20.0.0",
+    "@typescript-eslint/parser": "^5.0.0",
+    "eslint": "^8.0.0",
+    "eslint-plugin-n8n-nodes-base": "^1.0.0",
+    "gulp": "^4.0.2",
+    "jest": "^29.5.0",
+    "n8n-workflow": "*",
+    "prettier": "^2.7.1",
+    "ts-jest": "^29.1.0",
+    "typescript": "~5.0.0"
+  },
+  "dependencies": {
+    "@atproto/api": "^0.9.0",
+    "n8n-workflow": "*"
+  }
+}
