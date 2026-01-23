@@ -55,6 +55,26 @@ To enable automated publishing, you need to create an **npm Automation Token** (
 
 **Important**: Use an Automation token, not a regular token. Automation tokens don't require 2FA/OTP codes, making them perfect for CI/CD.
 
+## Development
+
+### GitHub Actions
+
+This repository includes GitHub Actions for:
+- **Automated npm publishing**: Publishes to npm when version changes
+- **Integration tests**: Runs tests against the Bluesky API
+
+#### Setup for npm Publishing
+
+To enable automated publishing, you need to create an **npm Automation Token** (not a regular token):
+
+1. Go to https://www.npmjs.com/settings/YOUR_USERNAME/tokens
+2. Click "Generate New Token"
+3. Select **"Automation"** token type (this type doesn't require 2FA/OTP)
+4. Copy the token
+5. Add it as a GitHub secret named `NPM_TOKEN` in your repository settings
+
+**Important**: Use an Automation token, not a regular token. Automation tokens don't require 2FA/OTP codes, making them perfect for CI/CD.
+
 ## License
 
 MIT
