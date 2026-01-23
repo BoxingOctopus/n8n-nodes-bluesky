@@ -4,9 +4,11 @@ n8n community node for posting to Bluesky (ATProto).
 
 ## Features
 
-- Post to Bluesky
+- Post to Bluesky with text
+- Upload images (up to 4 per post)
 - Reply to posts
 - Rich text support via facets
+- Credential testing to verify connection
 
 ## Installation
 
