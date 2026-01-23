@@ -39,37 +39,49 @@ export class BlueskyApi implements ICredentialType {
 		},
 	];
 
+	// Define test as a property to ensure n8n recognizes it
 	// @ts-ignore - test method is supported by n8n but not in the type definition
-	async test(
+	test = async (
 		credential: ICredentialDataDecryptedObject,
-	): Promise<INodeCredentialTestResult> {
+	): Promise<INodeCredentialTestResult> => {
 		const { serviceUrl, handle, appPassword } = credential as {
 			serviceUrl?: string;
 			handle: string;
 			appPassword: string;
 		};
 
+		// Validate required fields
+		if (!handle || !appPassword) {
+			return {
+				status: 'Error',
+				message: 'Handle and App Password are required',
+			};
+		}
+
 		const agent = new BskyAgent({ service: serviceUrl || 'https://bsky.social' });
 
 		try {
 			// Attempt to authenticate
 			await agent.login({
-				identifier: handle,
-				password: appPassword,
+				identifier: handle.trim(),
+				password: appPassword.trim(),
 			});
 
 			// Verify connection by fetching the profile
-			const profile = await agent.getProfile({ actor: handle });
+			const profile = await agent.getProfile({ actor: handle.trim() });
 
 			return {
 				status: 'OK',
 				message: `Successfully connected to Bluesky account: ${profile.data.displayName || handle}`,
 			};
 		} catch (error) {
+			const errorMessage = error instanceof Error ? error.message : String(error);
 			return {
 				status: 'Error',
-				message: error instanceof Error ? error.message : 'Failed to connect to Bluesky',
+				message: errorMessage.includes('Invalid identifier') || errorMessage.includes('password')
+					? 'Invalid handle or app password. Please verify your credentials.'
+					: `Failed to connect to Bluesky: ${errorMessage}`,
 			};
 		}
-	}
+	};
 }

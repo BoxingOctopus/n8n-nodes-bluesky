@@ -101,7 +101,7 @@ describe('BlueskyApi Credentials', () => {
 
 		it('should handle authentication errors', async () => {
 			const mockAgent = {
-				login: jest.fn().mockRejectedValue(new Error('Invalid credentials')),
+				login: jest.fn().mockRejectedValue(new Error('Invalid identifier or password')),
 				getProfile: jest.fn(),
 			};
 
@@ -114,7 +114,7 @@ describe('BlueskyApi Credentials', () => {
 			});
 
 			expect(result.status).toBe('Error');
-			expect(result.message).toBe('Invalid credentials');
+			expect(result.message).toContain('Invalid handle or app password');
 			expect(mockAgent.getProfile).not.toHaveBeenCalled();
 		});
 
@@ -133,7 +133,8 @@ describe('BlueskyApi Credentials', () => {
 			});
 
 			expect(result.status).toBe('Error');
-			expect(result.message).toBe('Profile not found');
+			expect(result.message).toContain('Failed to connect to Bluesky');
+			expect(result.message).toContain('Profile not found');
 		});
 	});
 });
