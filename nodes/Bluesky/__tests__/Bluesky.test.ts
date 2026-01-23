@@ -30,7 +30,7 @@ describe('Bluesky Node', () => {
 					json: {},
 				},
 			]),
-			getNodeParameter: jest.fn((param: string, index: number) => {
+			getNodeParameter: jest.fn((param: string) => {
 				if (param === 'operation') return 'post';
 				if (param === 'text') return 'Test post from n8n';
 				if (param === 'additionalFields') return {};
