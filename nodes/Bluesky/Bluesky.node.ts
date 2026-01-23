@@ -98,18 +98,51 @@ export class Bluesky implements INodeType {
 
 		// Get credentials
 		const credentials = await this.getCredentials('blueskyApi');
+		if (!credentials) {
+			throw new Error('Bluesky credentials are required');
+		}
+
 		const serviceUrl = (credentials.serviceUrl as string) || 'https://bsky.social';
-		const handle = credentials.handle as string;
-		const appPassword = credentials.appPassword as string;
+		let handle = (credentials.handle as string) || '';
+		let appPassword = (credentials.appPassword as string) || '';
+
+		// Trim whitespace and validate
+		handle = handle.trim();
+		appPassword = appPassword.trim();
+
+		// Remove @ prefix if present (some users might add it)
+		if (handle.startsWith('@')) {
+			handle = handle.substring(1);
+		}
+
+		if (!handle) {
+			throw new Error('Bluesky handle is required');
+		}
+		if (!appPassword) {
+			throw new Error('Bluesky app password is required');
+		}
 
 		// Create Bluesky agent
 		const agent = new BskyAgent({ service: serviceUrl });
 
 		// Authenticate
-		await agent.login({
-			identifier: handle,
-			password: appPassword,
-		});
+		try {
+			await agent.login({
+				identifier: handle,
+				password: appPassword,
+			});
+		} catch (error) {
+			const errorMessage = error instanceof Error ? error.message : String(error);
+			if (errorMessage.includes('Invalid identifier') || errorMessage.includes('password')) {
+				throw new Error(
+					`Bluesky authentication failed: Invalid identifier or password. Please verify:\n` +
+						`- Your handle is correct: ${handle}\n` +
+						`- You're using an App Password (not your regular password)\n` +
+						`- Generate an App Password at: https://bsky.app/settings/app-passwords`,
+				);
+			}
+			throw new Error(`Bluesky authentication failed: ${errorMessage}`);
+		}
 
 		for (let i = 0; i < items.length; i++) {
 			try {
