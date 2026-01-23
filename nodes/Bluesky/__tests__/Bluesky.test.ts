@@ -1,6 +1,6 @@
 import { Bluesky } from '../Bluesky.node';
 import { IExecuteFunctions } from 'n8n-workflow';
-import { BskyAgent } from '@atproto/api';
+import { BskyAgent, RichText } from '@atproto/api';
 
 // Mock the @atproto/api module
 jest.mock('@atproto/api');
@@ -12,6 +12,17 @@ describe('Bluesky Node', () => {
 	beforeEach(() => {
 		node = new Bluesky();
 		
+		// Mock RichText
+		const mockRichText = {
+			text: '',
+			facets: undefined,
+			detectFacets: jest.fn().mockResolvedValue(undefined),
+		};
+		(RichText as jest.MockedClass<typeof RichText>).mockImplementation(({ text }: any) => {
+			mockRichText.text = text;
+			return mockRichText as any;
+		});
+
 		// Mock BskyAgent
 		const mockAgent = {
 			login: jest.fn().mockResolvedValue(undefined),
@@ -229,5 +240,94 @@ describe('Bluesky Node', () => {
 		await expect(
 			node.execute.call(freshMockExecuteFunctions as IExecuteFunctions)
 		).rejects.toThrow('Bluesky supports a maximum of 4 images per post');
+	});
+
+	it('should auto-parse links and mentions using RichText', async () => {
+		const mockRichText = {
+			text: 'Check out https://example.com and @user.bsky.social',
+			facets: [
+				{
+					index: { byteStart: 10, byteEnd: 28 },
+					features: [{ $type: 'app.bsky.richtext.facet#link', uri: 'https://example.com' }],
+				},
+				{
+					index: { byteStart: 33, byteEnd: 50 },
+					features: [{ $type: 'app.bsky.richtext.facet#mention', did: 'did:plc:test' }],
+				},
+			],
+			detectFacets: jest.fn().mockResolvedValue(undefined),
+		};
+
+		(RichText as jest.MockedClass<typeof RichText>).mockImplementation(({ text }: any) => {
+			mockRichText.text = text;
+			return mockRichText as any;
+		});
+
+		const mockAgent = {
+			login: jest.fn().mockResolvedValue(undefined),
+			post: jest.fn().mockResolvedValue({
+				uri: 'at://did:plc:test/app.bsky.feed.post/test123',
+				cid: 'test-cid-123',
+				createdAt: new Date().toISOString(),
+			}),
+		};
+		(BskyAgent as jest.MockedClass<typeof BskyAgent>).mockImplementation(() => mockAgent as any);
+
+		const freshMockExecuteFunctions = {
+			...mockExecuteFunctions,
+			getNodeParameter: jest.fn((param: string) => {
+				if (param === 'operation') return 'post';
+				if (param === 'text') return 'Check out https://example.com and @user.bsky.social';
+				if (param === 'images') return '';
+				if (param === 'additionalFields') return {};
+				return '';
+			}) as any,
+		};
+
+		const result = await node.execute.call(freshMockExecuteFunctions as IExecuteFunctions);
+
+		expect(result[0][0].json.text).toBe('Check out https://example.com and @user.bsky.social');
+		expect(result[0][0].json.facets).toBeDefined();
+		expect(mockRichText.detectFacets).toHaveBeenCalled();
+		expect(mockAgent.post).toHaveBeenCalledWith(
+			expect.objectContaining({
+				text: 'Check out https://example.com and @user.bsky.social',
+				facets: mockRichText.facets,
+			}),
+		);
+	});
+
+	it('should allow disabling auto-parse', async () => {
+		const mockAgent = {
+			login: jest.fn().mockResolvedValue(undefined),
+			post: jest.fn().mockResolvedValue({
+				uri: 'at://did:plc:test/app.bsky.feed.post/test123',
+				cid: 'test-cid-123',
+				createdAt: new Date().toISOString(),
+			}),
+		};
+		(BskyAgent as jest.MockedClass<typeof BskyAgent>).mockImplementation(() => mockAgent as any);
+
+		const freshMockExecuteFunctions = {
+			...mockExecuteFunctions,
+			getNodeParameter: jest.fn((param: string) => {
+				if (param === 'operation') return 'post';
+				if (param === 'text') return 'Plain text without parsing';
+				if (param === 'images') return '';
+				if (param === 'additionalFields') return { disableAutoParse: true };
+				return '';
+			}) as any,
+		};
+
+		const result = await node.execute.call(freshMockExecuteFunctions as IExecuteFunctions);
+
+		expect(result[0][0].json.text).toBe('Plain text without parsing');
+		expect(result[0][0].json.facets).toBeUndefined();
+		expect(mockAgent.post).toHaveBeenCalledWith(
+			expect.objectContaining({
+				text: 'Plain text without parsing',
+				facets: undefined,
+			}),
+		);
 	});
 });

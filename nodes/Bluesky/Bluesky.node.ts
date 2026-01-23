@@ -4,7 +4,7 @@ import {
 	INodeType,
 	INodeTypeDescription,
 } from 'n8n-workflow';
-import { BskyAgent } from '@atproto/api';
+import { BskyAgent, RichText } from '@atproto/api';
 
 export class Bluesky implements INodeType {
 	description: INodeTypeDescription = {
@@ -95,7 +95,16 @@ export class Bluesky implements INodeType {
 						name: 'facets',
 						type: 'string',
 						default: '',
-						description: 'JSON array of facets for rich text (optional)',
+						description:
+							'JSON array of facets for rich text (optional). If not provided, links and mentions will be automatically detected and parsed.',
+					},
+					{
+						displayName: 'Disable Auto-Parse',
+						name: 'disableAutoParse',
+						type: 'boolean',
+						default: false,
+						description:
+							'Disable automatic parsing of links and mentions. Use this if you want to provide manual facets only.',
 					},
 				],
 			},
@@ -165,10 +174,24 @@ export class Bluesky implements INodeType {
 					const additionalFields = this.getNodeParameter('additionalFields', i) as {
 						replyTo?: string;
 						facets?: string;
+						disableAutoParse?: boolean;
 					};
 
+					// Use RichText API to automatically parse links and mentions
+					let postText = text;
+					let facets: any[] | undefined;
+
+					if (!additionalFields.disableAutoParse && !additionalFields.facets) {
+						// Auto-parse links and mentions using RichText API
+						const rt = new RichText({ text });
+						await rt.detectFacets(agent);
+						postText = rt.text;
+						facets = rt.facets;
+					}
+
 					const postData: any = {
-						text,
+						text: postText,
+						facets: facets,
 					};
 
 					// Handle images
@@ -250,7 +273,7 @@ export class Bluesky implements INodeType {
 						};
 					}
 
-					// Handle facets (rich text)
+					// Handle manual facets (overrides auto-parsed facets if provided)
 					if (additionalFields.facets) {
 						try {
 							postData.facets = JSON.parse(additionalFields.facets);
@@ -265,7 +288,8 @@ export class Bluesky implements INodeType {
 						json: {
 							uri: response.uri,
 							cid: response.cid,
-							text: postData.text,
+							text: postText,
+							facets: postData.facets,
 							createdAt: new Date().toISOString(),
 						},
 						pairedItem: { item: i },

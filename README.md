@@ -5,9 +5,10 @@ n8n community node for posting to Bluesky (ATProto).
 ## Features
 
 - Post to Bluesky with text
+- **Automatic link and mention parsing** - Links and @mentions are automatically detected and parsed using ATProto's RichText API
 - Upload images (up to 4 per post)
 - Reply to posts
-- Rich text support via facets
+- Manual rich text facets (optional, overrides auto-parsing)
 - Credential testing to verify connection
 
 ## Installation
@@ -27,7 +28,12 @@ npm install n8n-nodes-bluesky
 1. Add the Bluesky node to your workflow
 2. Configure credentials with your handle and app password
 3. Enter the text you want to post
-4. Optionally add reply URI or facets for rich text
+4. Links and mentions (@username) are automatically detected and parsed
+5. Optionally:
+   - Add images (comma-separated binary property names)
+   - Add reply URI to reply to a post
+   - Provide manual facets (overrides auto-parsing)
+   - Disable auto-parsing if you want plain text only
 
 ## License
 
