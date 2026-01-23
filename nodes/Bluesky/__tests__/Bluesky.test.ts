@@ -138,4 +138,96 @@ describe('Bluesky Node', () => {
 		expect(result[0][0].json).toHaveProperty('error');
 		expect(result[0][0].json.error).toBe('Post failed');
 	});
+
+	it('should handle post with images', async () => {
+		const mockAgent = {
+			login: jest.fn().mockResolvedValue(undefined),
+			uploadBlob: jest.fn().mockResolvedValue({
+				data: {
+					blob: {
+						$type: 'blob',
+						ref: { $link: 'test-link' },
+						mimeType: 'image/jpeg',
+						size: 12345,
+					},
+				},
+			}),
+			post: jest.fn().mockResolvedValue({
+				uri: 'at://did:plc:test/app.bsky.feed.post/test123',
+				cid: 'test-cid-123',
+				createdAt: new Date().toISOString(),
+			}),
+		};
+		(BskyAgent as jest.MockedClass<typeof BskyAgent>).mockImplementation(() => mockAgent as any);
+
+		const mockImageBuffer = Buffer.from('fake-image-data');
+		const freshMockExecuteFunctions = {
+			...mockExecuteFunctions,
+			getInputData: jest.fn().mockReturnValue([
+				{
+					json: {},
+					binary: {
+						image1: {
+							data: 'fake-image-data',
+							mimeType: 'image/jpeg',
+							fileName: 'test.jpg',
+						},
+					},
+				},
+			]),
+			getNodeParameter: jest.fn((param: string) => {
+				if (param === 'operation') return 'post';
+				if (param === 'text') return 'Post with image';
+				if (param === 'images') return 'image1';
+				if (param === 'additionalFields') return {};
+				return '';
+			}) as any,
+			helpers: {
+				...mockExecuteFunctions.helpers,
+				getBinaryDataBuffer: jest.fn().mockResolvedValue(mockImageBuffer),
+			} as any,
+		};
+
+		const result = await node.execute.call(freshMockExecuteFunctions as IExecuteFunctions);
+
+		expect(result[0][0].json.text).toBe('Post with image');
+		expect(mockAgent.uploadBlob).toHaveBeenCalled();
+		expect(mockAgent.post).toHaveBeenCalledWith(
+			expect.objectContaining({
+				text: 'Post with image',
+				embed: expect.objectContaining({
+					$type: 'app.bsky.embed.images',
+					images: expect.arrayContaining([
+						expect.objectContaining({
+							image: expect.any(Object),
+							alt: 'test.jpg',
+						}),
+					]),
+				}),
+			}),
+		);
+	});
+
+	it('should reject more than 4 images', async () => {
+		const mockAgent = {
+			login: jest.fn().mockResolvedValue(undefined),
+			post: jest.fn(),
+		};
+		(BskyAgent as jest.MockedClass<typeof BskyAgent>).mockImplementation(() => mockAgent as any);
+
+		const freshMockExecuteFunctions = {
+			...mockExecuteFunctions,
+			getNodeParameter: jest.fn((param: string) => {
+				if (param === 'operation') return 'post';
+				if (param === 'text') return 'Post with too many images';
+				if (param === 'images') return 'img1,img2,img3,img4,img5';
+				if (param === 'additionalFields') return {};
+				return '';
+			}) as any,
+		};
+
+		await expect(
+			node.execute.call(freshMockExecuteFunctions as IExecuteFunctions)
+		).rejects.toThrow('Bluesky supports a maximum of 4 images per post');
+	});
 });

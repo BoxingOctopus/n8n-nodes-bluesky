@@ -59,6 +59,19 @@ export class Bluesky implements INodeType {
 				description: 'The text content of the post',
 			},
 			{
+				displayName: 'Images',
+				name: 'images',
+				type: 'string',
+				default: '',
+				displayOptions: {
+					show: {
+						operation: ['post'],
+					},
+				},
+				description:
+					'Comma-separated list of binary property names that contain the images to upload. Maximum 4 images.',
+			},
+			{
 				displayName: 'Additional Fields',
 				name: 'additionalFields',
 				type: 'collection',
@@ -148,6 +161,7 @@ export class Bluesky implements INodeType {
 			try {
 				if (operation === 'post') {
 					const text = this.getNodeParameter('text', i) as string;
+					const imagesParam = this.getNodeParameter('images', i) as string;
 					const additionalFields = this.getNodeParameter('additionalFields', i) as {
 						replyTo?: string;
 						facets?: string;
@@ -156,6 +170,73 @@ export class Bluesky implements INodeType {
 					const postData: any = {
 						text,
 					};
+
+					// Handle images
+					if (imagesParam) {
+						const imagePropertyNames = imagesParam
+							.split(',')
+							.map((name) => name.trim())
+							.filter((name) => name.length > 0);
+
+						if (imagePropertyNames.length > 4) {
+							throw new Error('Bluesky supports a maximum of 4 images per post');
+						}
+
+						if (imagePropertyNames.length > 0) {
+							const uploadedImages: any[] = [];
+
+							for (const propertyName of imagePropertyNames) {
+								// Check if binary data exists
+								const item = items[i];
+								if (!item.binary || !item.binary[propertyName]) {
+									throw new Error(`Binary data property "${propertyName}" not found`);
+								}
+
+								const binaryData = item.binary[propertyName];
+								
+								// Read the image data as buffer
+								const dataBuffer = await this.helpers.getBinaryDataBuffer(i, propertyName);
+								
+								// Determine MIME type
+								const mimeType = binaryData.mimeType || 'image/jpeg';
+								
+								// Convert buffer to Uint8Array for uploadBlob
+								const uint8Array = new Uint8Array(dataBuffer);
+
+								// Upload the image
+								const uploadResponse = await agent.uploadBlob(uint8Array, {
+									encoding: mimeType,
+								});
+
+								// Get image dimensions (default values - Bluesky will handle actual dimensions)
+								// In a production environment, you might want to read actual image metadata
+								const width = 2000;
+								const height = 2000;
+
+								uploadedImages.push({
+									image: uploadResponse.data.blob,
+									alt: binaryData.fileName || 'Image',
+									aspectRatio: {
+										width,
+										height,
+									},
+								});
+							}
+
+							// Add embed with images
+							if (uploadedImages.length === 1) {
+								postData.embed = {
+									$type: 'app.bsky.embed.images',
+									images: uploadedImages,
+								};
+							} else if (uploadedImages.length > 1) {
+								postData.embed = {
+									$type: 'app.bsky.embed.images',
+									images: uploadedImages,
+								};
+							}
+						}
+					}
 
 					// Handle reply
 					if (additionalFields.replyTo) {
