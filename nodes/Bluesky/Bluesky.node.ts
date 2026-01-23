@@ -10,7 +10,7 @@ export class Bluesky implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Bluesky',
 		name: 'bluesky',
-		icon: 'file:bluesky.png',
+		icon: 'file:bluesky.svg',
 		group: ['transform'],
 		version: 1,
 		subtitle: '={{$parameter["operation"]}}',
