@@ -330,4 +330,63 @@ describe('Bluesky Node', () => {
 			}),
 		);
 	});
+
+	it('should reject posts exceeding 300 characters', async () => {
+		const longText = 'a'.repeat(301); // 301 characters
+
+		const freshMockExecuteFunctions = {
+			...mockExecuteFunctions,
+			getNodeParameter: jest.fn((param: string) => {
+				if (param === 'operation') return 'post';
+				if (param === 'text') return longText;
+				if (param === 'images') return '';
+				if (param === 'additionalFields') return {};
+				return '';
+			}) as any,
+		};
+
+		await expect(
+			node.execute.call(freshMockExecuteFunctions as IExecuteFunctions)
+		).rejects.toThrow('exceeds Bluesky\'s 300 character limit');
+	});
+
+	it('should accept posts with exactly 300 characters', async () => {
+		const exactText = 'a'.repeat(300); // Exactly 300 characters
+
+		const mockAgent = {
+			login: jest.fn().mockResolvedValue(undefined),
+			post: jest.fn().mockResolvedValue({
+				uri: 'at://did:plc:test/app.bsky.feed.post/test123',
+				cid: 'test-cid-123',
+				createdAt: new Date().toISOString(),
+			}),
+		};
+		(BskyAgent as jest.MockedClass<typeof BskyAgent>).mockImplementation(() => mockAgent as any);
+
+		const mockRichText = {
+			text: exactText,
+			facets: undefined,
+			detectFacets: jest.fn().mockResolvedValue(undefined),
+		};
+		(RichText as jest.MockedClass<typeof RichText>).mockImplementation(({ text }: any) => {
+			mockRichText.text = text;
+			return mockRichText as any;
+		});
+
+		const freshMockExecuteFunctions = {
+			...mockExecuteFunctions,
+			getNodeParameter: jest.fn((param: string) => {
+				if (param === 'operation') return 'post';
+				if (param === 'text') return exactText;
+				if (param === 'images') return '';
+				if (param === 'additionalFields') return {};
+				return '';
+			}) as any,
+		};
+
+		const result = await node.execute.call(freshMockExecuteFunctions as IExecuteFunctions);
+
+		expect(result[0][0].json.text).toBe(exactText);
+		expect((result[0][0].json.text as string).length).toBe(300);
+	});
 });

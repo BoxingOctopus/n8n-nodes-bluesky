@@ -56,7 +56,7 @@ export class Bluesky implements INodeType {
 						operation: ['post'],
 					},
 				},
-				description: 'The text content of the post',
+				description: 'The text content of the post (max 300 characters)',
 			},
 			{
 				displayName: 'Images',
@@ -177,6 +177,13 @@ export class Bluesky implements INodeType {
 						disableAutoParse?: boolean;
 					};
 
+					// Validate text length (Bluesky has a 300 character limit)
+					if (text.length > 300) {
+						throw new Error(
+							`Post text exceeds Bluesky's 300 character limit. Current length: ${text.length} characters. Please shorten your post.`,
+						);
+					}
+
 					// Use RichText API to automatically parse links and mentions
 					let postText = text;
 					let facets: any[] | undefined;
@@ -187,6 +194,13 @@ export class Bluesky implements INodeType {
 						await rt.detectFacets(agent);
 						postText = rt.text;
 						facets = rt.facets;
+					}
+
+					// Validate final text length after RichText processing
+					if (postText.length > 300) {
+						throw new Error(
+							`Post text exceeds Bluesky's 300 character limit after processing. Current length: ${postText.length} characters. Please shorten your post.`,
+						);
 					}
 
 					const postData: any = {
