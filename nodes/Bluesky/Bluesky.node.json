@@ -1,19 +1,17 @@
 {
-	"node": "n8n-nodes-base.bluesky",
+	"node": "@boxingoctopus/n8n-nodes-bluesky.bluesky",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
-	"categories": ["Communication"],
+	"categories": ["Communication", "Marketing"],
 	"resources": {
 		"credentialDocumentation": [
 			{
-				"url": "https://atproto.com",
-				"name": "Bluesky API Documentation"
+				"url": "https://github.com/BoxingOctopus/n8n-nodes-bluesky#credentials"
 			}
 		],
 		"primaryDocumentation": [
 			{
-				"url": "https://atproto.com",
-				"name": "ATProto Documentation"
+				"url": "https://github.com/BoxingOctopus/n8n-nodes-bluesky"
 			}
 		]
 	}

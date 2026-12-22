@@ -1,8 +1,7 @@
 const { src, dest } = require('gulp');
 
 function buildIcons() {
-  return src('nodes/**/*.{png,svg}')
-    .pipe(dest('dist/nodes'));
+  return src(['nodes/**/*.{png,svg,json}', 'credentials/**/*.{png,svg}'], { base: '.' }).pipe(dest('dist'));
 }
 
 exports['build:icons'] = buildIcons;

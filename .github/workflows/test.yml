@@ -29,6 +29,9 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Check formatting
+        run: npx prettier --check nodes credentials
+
       - name: Lint
         run: npm run lint
 
@@ -40,6 +43,25 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Check the package contents
+        run: |
+          set -euo pipefail
+          files=$(npm pack --dry-run --json | jq -r '.[0].files[].path')
+          echo "$files"
+          for want in dist/nodes/Bluesky/Bluesky.node.js dist/nodes/Bluesky/Bluesky.node.json \
+            dist/nodes/Bluesky/bluesky.svg dist/credentials/BlueskyApi.credentials.js; do
+            grep -qx "$want" <<<"$files" || { echo "::error::$want is missing from the package"; exit 1; }
+          done
+          if grep -q '__tests__' <<<"$files"; then
+            echo "::error::tests are being shipped in the package"
+            exit 1
+          fi
+          deps=$(jq -r '.dependencies // {} | length' package.json)
+          if [ "$deps" != 0 ]; then
+            echo "::error::package.json has runtime dependencies; n8n community nodes should have none"
+            exit 1
+          fi
 
   integration:
     name: Integration tests
