@@ -1,0 +1,101 @@
+name: Test
+
+# Pull requests run these jobs. The release workflow calls this before it publishes.
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Check formatting
+        run: npx prettier --check nodes credentials
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Test
+        run: npx jest --testPathIgnorePatterns integration
+
+      - name: Build
+        run: npm run build
+
+      - name: Check the package contents
+        run: |
+          set -euo pipefail
+          files=$(npm pack --dry-run --json | jq -r '.[0].files[].path')
+          echo "$files"
+          for want in dist/nodes/Bluesky/Bluesky.node.js dist/nodes/Bluesky/Bluesky.node.json \
+            dist/nodes/Bluesky/bluesky.svg dist/credentials/BlueskyApi.credentials.js; do
+            grep -qx "$want" <<<"$files" || { echo "::error::$want is missing from the package"; exit 1; }
+          done
+          if grep -q '__tests__' <<<"$files"; then
+            echo "::error::tests are being shipped in the package"
+            exit 1
+          fi
+          deps=$(jq -r '.dependencies // {} | length' package.json)
+          if [ "$deps" != 0 ]; then
+            echo "::error::package.json has runtime dependencies; n8n community nodes should have none"
+            exit 1
+          fi
+
+  integration:
+    name: Integration tests
+    # Posts to a real Bluesky account and deletes the post. Needs the
+    # BLUESKY_TEST_* secrets, which forks don't get, so it skips there.
+    runs-on: ubuntu-latest
+    env:
+      BLUESKY_TEST_HANDLE: ${{ secrets.BLUESKY_TEST_HANDLE }}
+      BLUESKY_TEST_APP_PASSWORD: ${{ secrets.BLUESKY_TEST_APP_PASSWORD }}
+      BLUESKY_TEST_SERVICE_URL: ${{ secrets.BLUESKY_TEST_SERVICE_URL }}
+    steps:
+      - name: Check for test credentials
+        id: creds
+        run: |
+          if [ -z "$BLUESKY_TEST_HANDLE" ] || [ -z "$BLUESKY_TEST_APP_PASSWORD" ]; then
+            echo "BLUESKY_TEST_HANDLE and BLUESKY_TEST_APP_PASSWORD aren't set. Skipping." >> "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.creds.outputs.run == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.creds.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        if: steps.creds.outputs.run == 'true'
+        run: npm ci
+
+      - name: Post and delete on Bluesky
+        if: steps.creds.outputs.run == 'true'
+        run: npm run test:integration

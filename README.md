@@ -78,9 +78,30 @@ Live tests post to a real account and then delete the post. They run when these 
 BLUESKY_TEST_HANDLE=... BLUESKY_TEST_APP_PASSWORD=... npm run test:integration
 ```
 
-### Publishing
+## Releases
 
-The **Publish to npm** workflow publishes when `version` in `package.json` changes on `main`. It needs an npm **Automation** token stored as the `NPM_TOKEN` repository secret.
+Every pull request merged into `main` is released to npm and GitHub Releases. A pull request runs formatting, lint, type-checking, unit tests and a build, and checks the package has no runtime dependencies. The release workflow runs the tests again, then publishes. Releases run one at a time, in merge order.
+
+A label on the pull request picks the version bump:
+
+| Label | Effect |
+| --- | --- |
+| `release:major` | v1.3.1 becomes v2.0.0 |
+| `release:minor` | v1.3.1 becomes v1.4.0 |
+| `release:patch` | v1.3.1 becomes v1.3.2, and so does a pull request with no release label |
+| `release:none` | Merge without publishing a release |
+
+A check on each pull request fails when it has more than one of these labels, and the check says what merging it will release.
+
+The git tag is the source of truth for the version (until the first tag exists, the release continues from the newest version on npm). The release sets `version` in the published package; `package.json` on `main` stays as it was in the merge. A release can also be run by hand: open Actions, choose Release, and pick the bump.
+
+Secrets and variables:
+
+- `NPM_TOKEN` (secret): an npm **Automation** token for publishing. Packages are published with npm provenance.
+- `BLUESKY_TEST_HANDLE`, `BLUESKY_TEST_APP_PASSWORD`, optional `BLUESKY_TEST_SERVICE_URL` (secrets): a throwaway account for the integration tests. Without them those tests skip.
+- `RELEASE_APP_ID` (variable) and `RELEASE_APP_PRIVATE_KEY` (secret): optional. `GITHUB_TOKEN` can't create the release tag on a commit that changes `.github/workflows/`, so a pull request that touches CI would fail to release. A GitHub App with **Contents** and **Workflows** read and write permissions can. Without it, label CI-only pull requests `release:none`.
+
+`main` is protected (`scripts/setup-repo.sh` applies the labels, merge settings and ruleset; run it once as an admin): changes go through pull requests, the **Unit tests** and **Check release label** checks must pass, history stays linear, and force pushes and deletion are blocked.
 
 ## Credits
 
