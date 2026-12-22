@@ -107,6 +107,17 @@ jobs:
             fi
           fi
 
+          # Releases before this workflow weren't tagged; continue from the
+          # newest version on npm until the first tag exists.
+          if [ -z "$latest" ]; then
+            name=$(node -p "require('./package.json').name")
+            published=$(npm view "$name" version 2>/dev/null || true)
+            if [ -n "$published" ]; then
+              latest="v${published}"
+              echo "No release tags yet; continuing from ${name}@${published} on npm." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
           version=$(scripts/release/next-version.sh "$latest" "$BUMP")
           if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
             echo "::error::$version is already tagged"

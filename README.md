@@ -50,7 +50,7 @@ A label on the pull request picks the version bump:
 
 A check on each pull request fails when it has more than one of these labels, and the check says what merging it will release.
 
-The git tag is the source of truth for the version. The release sets `version` in the published package; `package.json` on `main` stays as it was in the merge. A release can also be run by hand: open Actions, choose Release, and pick the bump.
+The git tag is the source of truth for the version (until the first tag exists, the release continues from the newest version on npm). The release sets `version` in the published package; `package.json` on `main` stays as it was in the merge. A release can also be run by hand: open Actions, choose Release, and pick the bump.
 
 Secrets and variables:
 
