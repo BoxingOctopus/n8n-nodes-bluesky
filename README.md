@@ -58,7 +58,7 @@ Secrets and variables:
 - `BLUESKY_TEST_HANDLE`, `BLUESKY_TEST_APP_PASSWORD`, optional `BLUESKY_TEST_SERVICE_URL` (secrets): a throwaway account for the integration tests. Without them those tests skip.
 - `RELEASE_APP_ID` (variable) and `RELEASE_APP_PRIVATE_KEY` (secret): optional. `GITHUB_TOKEN` can't create the release tag on a commit that changes `.github/workflows/`, so a pull request that touches CI would fail to release. A GitHub App with **Contents** and **Workflows** read and write permissions can. Without it, label CI-only pull requests `release:none`.
 
-`main` is protected: changes go through pull requests, the **Unit tests** and **Check release label** checks must pass, history stays linear, and force pushes and deletion are blocked.
+`main` is protected (`scripts/setup-repo.sh` applies the labels, merge settings and ruleset; run it once as an admin): changes go through pull requests, the **Unit tests** and **Check release label** checks must pass, history stays linear, and force pushes and deletion are blocked.
 
 ## License
 
