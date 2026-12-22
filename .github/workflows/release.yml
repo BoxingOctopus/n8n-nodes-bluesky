@@ -179,11 +179,15 @@ jobs:
           status=$(curl -sS -o "$RUNNER_TEMP/exchange.json" -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $id_token" \
             "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/${encoded}")
-          if [ "$status" != 200 ]; then
-            echo "::error::npm refused trusted publishing for ${name} (HTTP ${status}): $(cat "$RUNNER_TEMP/exchange.json")"
+          # The response holds a live publish token: never print it, only npm's error text.
+          if [ "${status:0:1}" != 2 ] || ! jq -e '.token' "$RUNNER_TEMP/exchange.json" >/dev/null 2>&1; then
+            reason=$(jq -r '.message // .error // "no error message"' "$RUNNER_TEMP/exchange.json" 2>/dev/null || echo "unreadable response")
+            rm -f "$RUNNER_TEMP/exchange.json"
+            echo "::error::npm refused trusted publishing for ${name} (HTTP ${status}): ${reason}"
             echo "On npmjs.com, ${name} → Settings → Trusted Publisher must match the claims above."
             exit 1
           fi
+          rm -f "$RUNNER_TEMP/exchange.json"
           echo "npm accepts this workflow as a trusted publisher for ${name}."
 
       - name: Install
