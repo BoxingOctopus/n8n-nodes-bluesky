@@ -143,7 +143,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
-      # npm provenance: links the published package to this workflow run
+      # npm trusted publishing (OIDC): no npm token needed, and provenance
+      # is attached automatically
       id-token: write
     steps:
       - uses: actions/checkout@v5
@@ -156,6 +157,10 @@ jobs:
           node-version: 22
           cache: npm
           registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or newer; Node 22 ships npm 10.
+      - name: Update npm
+        run: npm install -g npm@latest
 
       - name: Install
         run: npm ci
@@ -180,7 +185,6 @@ jobs:
       - name: Publish to npm
         env:
           VERSION: ${{ needs.plan.outputs.semver }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           name=$(node -p "require('./package.json').name")
@@ -189,7 +193,7 @@ jobs:
             exit 0
           fi
           # ./ matters: without it npm reads release/x.tgz as a GitHub user/repo
-          npm publish ./release/*.tgz --access public --provenance
+          npm publish ./release/*.tgz --access public
           echo "Published ${name}@${VERSION} to npm." >> "$GITHUB_STEP_SUMMARY"
 
       # GITHUB_TOKEN can't create the release tag on a commit that changes
