@@ -97,7 +97,7 @@ The git tag is the source of truth for the version (until the first tag exists, 
 
 Secrets and variables:
 
-- `NPM_TOKEN` (secret): an npm **Automation** token for publishing. Packages are published with npm provenance.
+- No npm token. Releases publish with npm **trusted publishing**: on npmjs.com, the package's Settings → Trusted Publisher must list GitHub Actions, `BoxingOctopus/n8n-nodes-bluesky`, workflow `release.yml`. Provenance is attached automatically.
 - `BLUESKY_TEST_HANDLE`, `BLUESKY_TEST_APP_PASSWORD`, optional `BLUESKY_TEST_SERVICE_URL` (secrets): a throwaway account for the integration tests. Without them those tests skip.
 - `RELEASE_APP_ID` (variable) and `RELEASE_APP_PRIVATE_KEY` (secret): optional. `GITHUB_TOKEN` can't create the release tag on a commit that changes `.github/workflows/`, so a pull request that touches CI would fail to release. A GitHub App with **Contents** and **Workflows** read and write permissions can. Without it, label CI-only pull requests `release:none`.
 
