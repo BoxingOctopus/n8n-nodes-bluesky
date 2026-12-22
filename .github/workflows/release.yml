@@ -188,7 +188,8 @@ jobs:
             echo "${name}@${VERSION} is already on npm." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          npm publish release/*.tgz --access public --provenance
+          # ./ matters: without it npm reads release/x.tgz as a GitHub user/repo
+          npm publish ./release/*.tgz --access public --provenance
           echo "Published ${name}@${VERSION} to npm." >> "$GITHUB_STEP_SUMMARY"
 
       # GITHUB_TOKEN can't create the release tag on a commit that changes
@@ -234,8 +235,14 @@ jobs:
             echo
           } > "$notes"
 
-          gh release create "v${VERSION}" \
+          if ! gh release create "v${VERSION}" \
             --target "$GITHUB_SHA" \
             --title "v${VERSION}" \
             --notes-file "$notes" \
-            release/*.tgz
+            ./release/*.tgz; then
+            if git diff --quiet "${GITHUB_SHA}^" "$GITHUB_SHA" -- .github/workflows; then
+              exit 1
+            fi
+            echo "::error::Couldn't tag v${VERSION}: this commit changes .github/workflows, which GITHUB_TOKEN may not tag. npm already has ${VERSION}. Set up the release App (RELEASE_APP_ID), or create the v${VERSION} release by hand on ${GITHUB_SHA}."
+            exit 1
+          fi
