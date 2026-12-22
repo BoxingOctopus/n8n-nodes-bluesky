@@ -14,7 +14,7 @@ n8n community node for posting to Bluesky (ATProto).
 ## Installation
 
 ```bash
-npm install n8n-nodes-bluesky
+npm install @boxingoctopus/n8n-nodes-bluesky
 ```
 
 ## Credentials
@@ -35,45 +35,30 @@ npm install n8n-nodes-bluesky
    - Provide manual facets (overrides auto-parsing)
    - Disable auto-parsing if you want plain text only
 
-## Development
+## Releases
 
-### GitHub Actions
+Every pull request merged into `main` is released to npm and GitHub Releases. A pull request runs lint, type-checking, unit tests and a build. The release workflow runs the tests again, then publishes. Releases run one at a time, in merge order.
 
-This repository includes GitHub Actions for:
-- **Automated npm publishing**: Publishes to npm when version changes
-- **Integration tests**: Runs tests against the Bluesky API
+A label on the pull request picks the version bump:
 
-#### Setup for npm Publishing
+| Label | Effect |
+| --- | --- |
+| `release:major` | v1.3.1 becomes v2.0.0 |
+| `release:minor` | v1.3.1 becomes v1.4.0 |
+| `release:patch` | v1.3.1 becomes v1.3.2, and so does a pull request with no release label |
+| `release:none` | Merge without publishing a release |
 
-To enable automated publishing, you need to create an **npm Automation Token** (not a regular token):
+A check on each pull request fails when it has more than one of these labels, and the check says what merging it will release.
 
-1. Go to https://www.npmjs.com/settings/YOUR_USERNAME/tokens
-2. Click "Generate New Token"
-3. Select **"Automation"** token type (this type doesn't require 2FA/OTP)
-4. Copy the token
-5. Add it as a GitHub secret named `NPM_TOKEN` in your repository settings
+The git tag is the source of truth for the version (until the first tag exists, the release continues from the newest version on npm). The release sets `version` in the published package; `package.json` on `main` stays as it was in the merge. A release can also be run by hand: open Actions, choose Release, and pick the bump.
 
-**Important**: Use an Automation token, not a regular token. Automation tokens don't require 2FA/OTP codes, making them perfect for CI/CD.
+Secrets and variables:
 
-## Development
+- `NPM_TOKEN` (secret): an npm **Automation** token for publishing. Packages are published with npm provenance.
+- `BLUESKY_TEST_HANDLE`, `BLUESKY_TEST_APP_PASSWORD`, optional `BLUESKY_TEST_SERVICE_URL` (secrets): a throwaway account for the integration tests. Without them those tests skip.
+- `RELEASE_APP_ID` (variable) and `RELEASE_APP_PRIVATE_KEY` (secret): optional. `GITHUB_TOKEN` can't create the release tag on a commit that changes `.github/workflows/`, so a pull request that touches CI would fail to release. A GitHub App with **Contents** and **Workflows** read and write permissions can. Without it, label CI-only pull requests `release:none`.
 
-### GitHub Actions
-
-This repository includes GitHub Actions for:
-- **Automated npm publishing**: Publishes to npm when version changes
-- **Integration tests**: Runs tests against the Bluesky API
-
-#### Setup for npm Publishing
-
-To enable automated publishing, you need to create an **npm Automation Token** (not a regular token):
-
-1. Go to https://www.npmjs.com/settings/YOUR_USERNAME/tokens
-2. Click "Generate New Token"
-3. Select **"Automation"** token type (this type doesn't require 2FA/OTP)
-4. Copy the token
-5. Add it as a GitHub secret named `NPM_TOKEN` in your repository settings
-
-**Important**: Use an Automation token, not a regular token. Automation tokens don't require 2FA/OTP codes, making them perfect for CI/CD.
+`main` is protected (`scripts/setup-repo.sh` applies the labels, merge settings and ruleset; run it once as an admin): changes go through pull requests, the **Unit tests** and **Check release label** checks must pass, history stays linear, and force pushes and deletion are blocked.
 
 ## License
 
