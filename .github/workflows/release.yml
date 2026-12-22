@@ -1,0 +1,230 @@
+name: Release
+
+# Every pull request merged into main is released. Its label picks the
+# version bump: release:major, release:minor or release:patch (the default
+# when there's none), or release:none to skip releasing it.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: read
+
+# Releases go out one at a time, in merge order, so versions never collide.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      bump: ${{ steps.version.outputs.bump }}
+      version: ${{ steps.version.outputs.version }}
+      semver: ${{ steps.version.outputs.semver }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Choose the version bump
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT_BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Releases are made from main, not $GITHUB_REF"
+            exit 1
+          fi
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "bump=$INPUT_BUMP" >> "$GITHUB_OUTPUT"
+            echo "Manual release: $INPUT_BUMP" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # The pull request this push merged, if any.
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0] // empty')
+          if [ -z "$pr" ]; then
+            echo "::notice::$GITHUB_SHA wasn't merged from a pull request; not releasing. Run this workflow by hand to release it."
+            echo "bump=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          number=$(jq -r .number <<<"$pr")
+          if ! bump=$(jq -r '.labels[].name' <<<"$pr" | scripts/release/bump-from-labels.sh 2>&1); then
+            echo "::error::#$number: $bump"
+            exit 1
+          fi
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+          echo "Merged #$number, so the bump is **$bump**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Work out the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BUMP: ${{ steps.bump.outputs.bump }}
+        run: |
+          set -euo pipefail
+          if [ "$BUMP" = none ]; then
+            echo "bump=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git fetch origin main --tags --force
+          head=$(git rev-parse HEAD)
+          latest=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          if [ -n "$latest" ]; then
+            latest_sha=$(git rev-parse "${latest}^{}")
+            if [ "$latest_sha" = "$head" ]; then
+              if ! gh release view "$latest" >/dev/null 2>&1; then
+                echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+                echo "version=$latest" >> "$GITHUB_OUTPUT"
+                echo "semver=${latest#v}" >> "$GITHUB_OUTPUT"
+                echo "Finishing ${latest}. The tag exists and the GitHub release does not." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              if [ "$EVENT" != workflow_dispatch ]; then
+                echo "bump=none" >> "$GITHUB_OUTPUT"
+                echo "${latest} is already released." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+          fi
+
+          version=$(scripts/release/next-version.sh "$latest" "$BUMP")
+          if git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+            echo "::error::$version is already tagged"
+            exit 1
+          fi
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "semver=${version#v}" >> "$GITHUB_OUTPUT"
+          echo "${latest:-no previous release} to **$version**" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Test
+    needs: plan
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.bump != 'none' }}
+    uses: ./.github/workflows/test.yml
+    secrets: inherit
+
+  release:
+    name: Publish ${{ needs.plan.outputs.version }}
+    needs: [plan, test]
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.bump != 'none' && needs.test.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      # npm provenance: links the published package to this workflow run
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Install
+        run: npm ci
+
+      # The tag is the source of truth. package.json on main keeps whatever
+      # version it has; the published package gets the release version.
+      - name: Set the package version
+        env:
+          VERSION: ${{ needs.plan.outputs.semver }}
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      - name: Build
+        run: npm run build
+
+      - name: Pack
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          npm pack --pack-destination release
+          ls release
+
+      - name: Publish to npm
+        env:
+          VERSION: ${{ needs.plan.outputs.semver }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          name=$(node -p "require('./package.json').name")
+          if npm view "${name}@${VERSION}" version >/dev/null 2>&1; then
+            echo "${name}@${VERSION} is already on npm." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npm publish release/*.tgz --access public --provenance
+          echo "Published ${name}@${VERSION} to npm." >> "$GITHUB_STEP_SUMMARY"
+
+      # GITHUB_TOKEN can't create the release tag on a commit that changes
+      # .github/workflows (GitHub answers 403). A token from the release App,
+      # which has the Workflows permission, can. Without the App configured,
+      # GITHUB_TOKEN is used, and only CI-changing commits fail to release.
+      - name: Get the release App token
+        id: app-token
+        if: ${{ vars.RELEASE_APP_ID != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Publish the GitHub release
+        env:
+          VERSION: ${{ needs.plan.outputs.semver }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch origin main --tags --force
+          if gh release view "v${VERSION}" >/dev/null 2>&1; then
+            echo "v${VERSION} is already released."
+            exit 0
+          fi
+
+          name=$(node -p "require('./package.json').name")
+          latest=$(git tag --list 'v*' --sort=-v:refname | awk -v current="v${VERSION}" '$0 != current && /^v[0-9]+\.[0-9]+\.[0-9]+$/ { print; exit }')
+          notes="${RUNNER_TEMP}/notes.md"
+          {
+            echo "npm: [\`${name}@${VERSION}\`](https://www.npmjs.com/package/${name}/v/${VERSION})"
+            echo
+            echo "Install in n8n under **Settings → Community Nodes**, or update an existing install there."
+            echo
+            echo "Changes:"
+            echo
+            if [ -n "$latest" ]; then
+              log_range="${latest}..HEAD"
+            else
+              log_range="HEAD"
+            fi
+            git log --first-parent --pretty=format:'- %s' "$log_range" || true
+            echo
+          } > "$notes"
+
+          gh release create "v${VERSION}" \
+            --target "$GITHUB_SHA" \
+            --title "v${VERSION}" \
+            --notes-file "$notes" \
+            release/*.tgz
