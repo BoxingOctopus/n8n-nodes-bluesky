@@ -156,11 +156,35 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          registry-url: https://registry.npmjs.org
 
       # Trusted publishing needs npm 11.5.1 or newer; Node 22 ships npm 10.
       - name: Update npm
-        run: npm install -g npm@latest
+        run: |
+          npm install -g npm@latest
+          echo "npm $(npm --version), node $(node --version)"
+
+      # Ask npm for a publish token the same way `npm publish` does, so a
+      # trusted-publisher mismatch shows npm's real reason instead of a 404.
+      - name: Check npm trusted publishing
+        run: |
+          set -euo pipefail
+          name=$(node -p "require('./package.json').name")
+          id_token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=npm:registry.npmjs.org" | jq -r .value)
+          echo "OIDC claims npm will check:"
+          node -p "JSON.stringify(JSON.parse(Buffer.from(process.argv[1].split('.')[1], 'base64url')), null, 2)" "$id_token" \
+            | jq '{repository, repository_owner, workflow_ref, job_workflow_ref, ref, environment}' || true
+          # same escaping npm uses: only the slash in a scoped name is encoded
+          encoded=${name/\//%2f}
+          status=$(curl -sS -o "$RUNNER_TEMP/exchange.json" -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $id_token" \
+            "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/${encoded}")
+          if [ "$status" != 200 ]; then
+            echo "::error::npm refused trusted publishing for ${name} (HTTP ${status}): $(cat "$RUNNER_TEMP/exchange.json")"
+            echo "On npmjs.com, ${name} → Settings → Trusted Publisher must match the claims above."
+            exit 1
+          fi
+          echo "npm accepts this workflow as a trusted publisher for ${name}."
 
       - name: Install
         run: npm ci
@@ -193,7 +217,7 @@ jobs:
             exit 0
           fi
           # ./ matters: without it npm reads release/x.tgz as a GitHub user/repo
-          npm publish ./release/*.tgz --access public
+          npm publish ./release/*.tgz --access public --loglevel verbose
           echo "Published ${name}@${VERSION} to npm." >> "$GITHUB_STEP_SUMMARY"
 
       # GITHUB_TOKEN can't create the release tag on a commit that changes
