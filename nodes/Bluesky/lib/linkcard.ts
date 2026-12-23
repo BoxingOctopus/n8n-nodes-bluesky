@@ -12,6 +12,44 @@ function sizeLimit(bytes: number): Partial<IHttpRequestOptions> {
 	return { maxResponseBodyBytes: bytes } as Partial<IHttpRequestOptions>;
 }
 
+/** Per-attempt timeout and attempts for the page and thumbnail fetches. */
+const FETCH_TIMEOUT_MS = 5_000;
+const FETCH_ATTEMPTS = 2;
+
+/**
+ * Fetch with one retry. A connection that hangs is usually fine on the next
+ * try, so two short attempts beat one long one. 4xx answers aren't retried.
+ */
+export async function fetchWithRetry(
+	ctx: IExecuteFunctions,
+	options: IHttpRequestOptions,
+	attempts = FETCH_ATTEMPTS,
+): Promise<unknown> {
+	let lastError: unknown;
+	for (let attempt = 1; attempt <= attempts; attempt++) {
+		try {
+			return await ctx.helpers.httpRequest({ timeout: FETCH_TIMEOUT_MS, ...options });
+		} catch (error) {
+			lastError = error;
+			const status = httpStatus(error);
+			if (status !== undefined && status >= 400 && status < 500) break;
+		}
+	}
+	throw lastError;
+}
+
+function httpStatus(error: unknown): number | undefined {
+	const e = error as {
+		httpCode?: string | number;
+		response?: { status?: number; statusCode?: number };
+		cause?: { response?: { status?: number } };
+	};
+	const value =
+		e?.response?.status ?? e?.response?.statusCode ?? e?.cause?.response?.status ?? e?.httpCode;
+	const n = Number(value);
+	return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
 export interface PageMeta {
 	title?: string;
 	description?: string;
@@ -83,7 +121,7 @@ export async function buildLinkCard(
 ): Promise<IDataObject | undefined> {
 	let html: string;
 	try {
-		const response = await ctx.helpers.httpRequest({
+		const response = await fetchWithRetry(ctx, {
 			method: 'GET',
 			url,
 			headers: {
@@ -93,7 +131,6 @@ export async function buildLinkCard(
 			},
 			encoding: 'text',
 			json: false,
-			timeout: 10_000,
 			...sizeLimit(MAX_HTML_BYTES),
 		});
 		html = Buffer.isBuffer(response) ? response.toString('utf8') : String(response ?? '');
@@ -110,12 +147,11 @@ export async function buildLinkCard(
 
 	if (meta.image) {
 		try {
-			const image = (await ctx.helpers.httpRequest({
+			const image = (await fetchWithRetry(ctx, {
 				method: 'GET',
 				url: meta.image,
 				encoding: 'arraybuffer',
 				json: false,
-				timeout: 10_000,
 				...sizeLimit(MAX_IMAGE_BYTES),
 				returnFullResponse: true,
 			})) as { body: ArrayBuffer | Buffer; headers: IDataObject };
